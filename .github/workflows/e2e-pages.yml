@@ -1,0 +1,67 @@
+name: e2e-pages
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  test-and-deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/configure-pages@v5
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install
+
+      - name: Install Playwright browsers
+        run: pnpm exec playwright install --with-deps
+
+      - name: Run Playwright tests
+        run: pnpm test
+        continue-on-error: true
+
+      - name: Prepare report directory
+        id: report_id
+        if: always()
+        run: |
+          REPORT_ID="$(date +%s)-$RANDOM"
+          echo "report_id=$REPORT_ID" >> "$GITHUB_OUTPUT"
+          mkdir -p "site/e2e-reports/$REPORT_ID"
+          if [ -d playwright-report ]; then
+            cp -R playwright-report/* "site/e2e-reports/$REPORT_ID/"
+          else
+            echo "No playwright-report directory found."
+          fi
+
+      - uses: actions/upload-pages-artifact@v3
+        if: always()
+        with:
+          path: site
+
+      - id: deployment
+        if: always()
+        uses: actions/deploy-pages@v4
+
+      - name: Echo report URL
+        if: always()
+        run: |
+          echo "Report URL: ${{ steps.deployment.outputs.page_url }}e2e-reports/${{ steps.report_id.outputs.report_id }}/"
